@@ -37,6 +37,12 @@ public class VoltageMotorConfig {
     public MotionMagicConfig motionMagic = new MotionMagicConfig();
     /** The longest loop time the control will use, in seconds. The first loop's includes all of init. */
     public double maxLoopSeconds = 0.1;
+    /**
+     * The shortest time between control runs, in seconds. update() calls sooner than this do
+     * nothing, so a mechanism that doesn't need every loop (a flywheel, say) skips its encoder read
+     * and motor writes in between. 0, the default, runs on every update().
+     */
+    public double updatePeriodSeconds = 0;
 
     /**
      * The slot with this number: 0, 1 or 2.
@@ -107,6 +113,12 @@ public class VoltageMotorConfig {
     /** Sets maxLoopSeconds and returns this config. */
     public VoltageMotorConfig withMaxLoopSeconds(double maxLoopSeconds) {
         this.maxLoopSeconds = maxLoopSeconds;
+        return this;
+    }
+
+    /** Sets updatePeriodSeconds and returns this config. */
+    public VoltageMotorConfig withUpdatePeriodSeconds(double updatePeriodSeconds) {
+        this.updatePeriodSeconds = updatePeriodSeconds;
         return this;
     }
 }

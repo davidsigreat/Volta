@@ -9,7 +9,8 @@ On a REV Control Hub, the math in your loop is cheap. **Hardware calls** are wha
 | Encoder reads | One `getCurrentPosition()` and one `getVelocity()` per mechanism, from the leader only. With bulk caching on, both are free. |
 | Motor writes | `setPower()` is skipped when the change is smaller than `powerDeadband` (0.002). Stopping and full power always go through. A mechanism holding still makes almost no writes. |
 | Zero power behavior | Written only when it changes, not every loop |
-| Battery voltage | The sensor is read at most every 0.5 s, and the reading is smoothed |
+| Battery voltage | The sensor is read at most every 0.5 s, and the reading is smoothed. It's the Control Hub's own sensor, not one over RS485. |
+| Slow mechanisms | With `updatePeriodSeconds` set, `update()` calls in between cost nothing: no encoder read, no writes. A flywheel with a 1 s time constant is fine at 50 Hz (0.02). |
 | Mode changes | The motors are put in `RUN_WITHOUT_ENCODER` once, at construction. `resetPosition()` uses an offset instead of resetting the encoder. |
 | Garbage | Nothing is allocated in `update()`, so the garbage collector doesn't pause the loop |
 | Math | Divisions on hot paths are multiplications by a cached inverse |

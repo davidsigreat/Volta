@@ -38,6 +38,7 @@ All configuration classes are in `io.github.davidsigreat.volta.configs` and are 
 | `softLimits` | `SoftLimitConfig` | Position limits |
 | `motionMagic` | `MotionMagicConfig` | Profile cruise velocity and acceleration |
 | `maxLoopSeconds` | `double` | Longest dt the control uses. Default 0.1 |
+| `updatePeriodSeconds` | `double` | Shortest time between control runs. Calls sooner do nothing, not even the encoder read. Default 0, every call |
 
 ## Gain slots
 

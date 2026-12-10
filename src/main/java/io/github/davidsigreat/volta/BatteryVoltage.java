@@ -1,5 +1,6 @@
 package io.github.davidsigreat.volta;
 
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
@@ -29,11 +30,35 @@ public class BatteryVoltage {
     // 1 / volts, so turning volts into power is a multiply, not a divide.
     private double inverseVolts;
 
-    /** Uses the first voltage sensor in the hardware map, and reads it once now. */
+    /**
+     * Uses the voltage sensor of the hub plugged in over USB (the Control Hub itself), and reads it
+     * once now. A hub reached over RS485 is slower to read, so it's only the fallback.
+     */
     public BatteryVoltage(HardwareMap hardwareMap) {
-        sensor = hardwareMap.voltageSensor.iterator().next();
+        this(findParentHubSensor(hardwareMap));
+    }
+
+    /** Uses this voltage sensor, and reads it once now. */
+    public BatteryVoltage(VoltageSensor sensor) {
+        this.sensor = sensor;
         volts = Math.max(sensor.getVoltage(), minVolts);
         inverseVolts = 1 / volts;
+    }
+
+    // Each hub's voltage sensor has the hub's name in the hardware map.
+    private static VoltageSensor findParentHubSensor(HardwareMap hardwareMap) {
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            if (!hub.isParent()) {
+                continue;
+            }
+            for (String name : hardwareMap.getNamesOf(hub)) {
+                VoltageSensor sensor = hardwareMap.tryGet(VoltageSensor.class, name);
+                if (sensor != null) {
+                    return sensor;
+                }
+            }
+        }
+        return hardwareMap.voltageSensor.iterator().next();
     }
 
     /**

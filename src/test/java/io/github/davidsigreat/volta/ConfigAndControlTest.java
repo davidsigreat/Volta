@@ -83,4 +83,10 @@ public class ConfigAndControlTest {
         stiff.kP = 2;
         assertEquals(20.5, controller.calculatePosition(10, 0, 0, 0, 0.02), 1e-12);
     }
+
+    @Test
+    public void updatePeriodDefaultsToEveryCall() {
+        assertEquals(0, new VoltageMotorConfig().updatePeriodSeconds, 0);
+        assertEquals(0.02, new VoltageMotorConfig().withUpdatePeriodSeconds(0.02).updatePeriodSeconds, 0);
+    }
 }

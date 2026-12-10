@@ -33,7 +33,7 @@ The constructor puts every motor in `RUN_WITHOUT_ENCODER`, because the loop runs
 | Method | Description |
 |---|---|
 | `void set(ControlRequest request)` | Runs this request from the next `update()` on. Copies its values. |
-| `void update()` | Reads the encoder, runs the control, writes the motors. Once per loop. |
+| `boolean update()` | Reads the encoder, runs the control, writes the motors. Once per loop. Returns false when it skipped for `updatePeriodSeconds`. |
 | `void apply(VoltageMotorConfig config)` | Switches to another configuration, starting fresh |
 | `VoltageMotorConfig getConfig()` | The configuration in use. Edit its fields to change things live. |
 | `void resetPosition(double position)` | Makes the current spot read as `position` |
@@ -78,7 +78,7 @@ See [configuration](configuration.md) for what each setting does.
 
 | Class | Fields |
 |---|---|
-| `VoltageMotorConfig` | `slot0`, `slot1`, `slot2`, `closedLoop`, `feedback`, `motorOutput`, `softLimits`, `motionMagic`, `maxLoopSeconds`; `getSlot(int)` |
+| `VoltageMotorConfig` | `slot0`, `slot1`, `slot2`, `closedLoop`, `feedback`, `motorOutput`, `softLimits`, `motionMagic`, `maxLoopSeconds`, `updatePeriodSeconds`; `getSlot(int)` |
 | `SlotConfig` | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG`, `gravityType`, `staticSign` |
 | `ClosedLoopConfig` | `staticDeadband`, `armHorizontalPosition`, `positionToRadians`, `integralZone`, `maxIntegralVolts`, `derivativeFilter` |
 | `FeedbackConfig` | `positionPerTick`, `velocityPerTickPerSecond` |
@@ -155,7 +155,8 @@ SlewRateLimiter(double maxRate, double startValue)
 ## BatteryVoltage
 
 ```java
-BatteryVoltage(HardwareMap hardwareMap)   // first voltage sensor; reads once now
+BatteryVoltage(HardwareMap hardwareMap)   // the USB hub's sensor (Control Hub); reads once now
+BatteryVoltage(VoltageSensor sensor)      // this sensor; reads once now
 ```
 
 | Member | Description |

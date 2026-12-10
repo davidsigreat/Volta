@@ -124,10 +124,26 @@ public class VoltageMotor {
 
     // ---- Loop ----
 
-    /** Call once per loop: reads the encoder, runs the control, and writes the motors. */
-    public void update() {
+    /**
+     * Call once per loop: reads the encoder, runs the control, and writes the motors.
+     * <p>
+     * With {@code config.updatePeriodSeconds} set, a call sooner than that after the last run does
+     * nothing at all, not even the encoder read, so a slow mechanism costs no loop time in between.
+     * A new control or slot from set(), or a new config from apply(), always runs right away.
+     *
+     * @return whether it ran; false when it skipped for updatePeriodSeconds
+     */
+    public boolean update() {
         VoltageMotorConfig c = config;
         long now = System.nanoTime();
+        if (!restart && (now - lastUpdateNanos) * 1e-9 < c.updatePeriodSeconds) {
+            return false;
+        }
+        run(c, now);
+        return true;
+    }
+
+    private void run(VoltageMotorConfig c, long now) {
         double dt = Math.min((now - lastUpdateNanos) * 1e-9, c.maxLoopSeconds);
         lastUpdateNanos = now;
         readEncoder(c);
