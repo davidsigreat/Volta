@@ -111,6 +111,26 @@ public class PIDSVAControllerTest {
     }
 
     @Test
+    public void derivativeComparesTargetRateToMeasuredRate() {
+        PIDSVAController controller = new PIDSVAController(new SlotConfig(0, 0, 1, 0, 0, 0));
+        controller.calculatePosition(0, 0, 0, 0, DT);
+        // The target steps by 10 but isn't meant to be moving; the mechanism moves at 5 per second.
+        controller.calculatePosition(10, 5 * DT, 0, 0, DT);
+        assertEquals(-5, controller.getDerivativeVolts(), 1e-9);
+        // The target moves at 5 per second and so does the mechanism.
+        controller.calculatePosition(10 + 5 * DT, 10 * DT, 5, 0, DT);
+        assertEquals(0, controller.getDerivativeVolts(), 1e-9);
+    }
+
+    @Test
+    public void generalFormWithoutTargetRateUsesTheChangeInError() {
+        PIDSVAController controller = new PIDSVAController(new SlotConfig(0, 0, 1, 0, 0, 0));
+        controller.calculate(0, 0, 0, 0, 0, DT);
+        controller.calculate(10, 4, 0, 0, 0, DT);
+        assertEquals(6 / DT, controller.getDerivativeVolts(), 1e-9);
+    }
+
+    @Test
     public void resetClearsHistory() {
         PIDSVAController controller = new PIDSVAController(new SlotConfig(0, 1, 1, 0, 0, 0));
         controller.calculatePosition(10, 0, 0, 0, DT);

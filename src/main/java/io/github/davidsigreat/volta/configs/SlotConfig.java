@@ -31,7 +31,7 @@ public class SlotConfig {
     public double kG;
     /** How kG applies. ELEVATOR (constant) by default. */
     public GravityType gravityType = GravityType.ELEVATOR;
-    /** Which way kS pushes. VELOCITY by default. */
+    /** Which way kS pushes. VELOCITY by default; use ERROR for PositionVoltage, or it gets no kS. */
     public StaticSign staticSign = StaticSign.VELOCITY;
 
     /** All gains 0. */

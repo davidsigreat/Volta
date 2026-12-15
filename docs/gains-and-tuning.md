@@ -4,7 +4,7 @@
 
 ```
 volts = kS·sign(velocity) + kV·velocity + kA·acceleration + kG·gravity     feedforward
-      + kP·error + kI·∫error + kD·d(error)/dt                              feedback
+      + kP·error + kI·∫error + kD·(target rate - measured rate)            feedback
 power = volts / battery voltage
 ```
 
@@ -21,6 +21,8 @@ Gains live in a `SlotConfig` (see [configuration](configuration.md#gain-slots)).
 | `kP` | unit of error | What the feedforward missed |
 | `kI` | unit of error × s | Steady error that won't go away |
 | `kD` | unit of error / s | Damping |
+
+kD compares how fast the mechanism is moving to how fast the target is meant to be moving. That's the profile's velocity for Motion Magic, and `withVelocity(v)` for `PositionVoltage`. For velocity controls it's the ramp rate or `withAcceleration(a)`. A target that steps doesn't kick through kD.
 
 ## Tuning order
 
@@ -88,7 +90,7 @@ When it's well tuned, the feedforward carries almost all of it while moving, and
 
 `staticSign = VELOCITY` (default) pushes kS in the direction of the commanded velocity. Use it for velocity control and Motion Magic, where friction opposes the planned motion.
 
-`staticSign = ERROR` pushes kS toward the target. Use it with `PositionVoltage` and no profile, so kS helps the last bit of error break static friction. Set `closedLoop.staticDeadband` so it turns off right at the target.
+`staticSign = ERROR` pushes kS toward the target. **`PositionVoltage` needs this for kS to do anything**: with `VELOCITY` and no `withVelocity(v)`, the commanded velocity is 0, so kS is 0 too. With `ERROR`, kS helps the last bit of error break static friction. Set `closedLoop.staticDeadband` so it turns off right at the target.
 
 ## Converting old power gains
 

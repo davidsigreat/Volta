@@ -4,7 +4,8 @@ package io.github.davidsigreat.volta.configs;
 public enum StaticSign {
     /**
      * The direction of the target velocity. For velocity control and profiled motion, where
-     * friction opposes the commanded motion.
+     * friction opposes the commanded motion. No kS while the target velocity is 0, so a
+     * PositionVoltage with no velocity gets none; use ERROR for that.
      */
     VELOCITY,
     /**

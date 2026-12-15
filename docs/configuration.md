@@ -69,7 +69,7 @@ Switching slots starts fresh, like switching controls: the integral and derivati
 |---|---|---|
 | `kP`, `kI`, `kD`, `kS`, `kV`, `kA`, `kG` | 0 | Gains in volts. See [gains and tuning](gains-and-tuning.md) |
 | `gravityType` | `ELEVATOR` | kG constant (`ELEVATOR`) or times cos(angle) (`ARM_COSINE`) |
-| `staticSign` | `VELOCITY` | kS follows the commanded velocity (`VELOCITY`) or the error (`ERROR`) |
+| `staticSign` | `VELOCITY` | kS follows the commanded velocity (`VELOCITY`) or the error (`ERROR`). Use `ERROR` for `PositionVoltage`, or it gets no kS while holding |
 
 Constructors: `SlotConfig()`, `SlotConfig(kP, kI, kD, kS, kV, kA)` and `SlotConfig(kP, kI, kD, kS, kV, kA, kG)`. Each field also has a `with...` method: `withKP`, `withKG`, `withGravityType` and so on.
 

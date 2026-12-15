@@ -107,10 +107,11 @@ PIDSVAController(SlotConfig slot, ClosedLoopConfig closedLoop)
 
 | Method | Description |
 |---|---|
-| `double calculate(target, measured, velocity, acceleration, position, dt)` | The general form. Feedback on `target - measured`, feedforward on `velocity` and `acceleration`, gravity at `position`. Returns volts. |
+| `double calculate(target, measured, velocity, acceleration, position, dt)` | The general form. Feedback on `target - measured`, feedforward on `velocity` and `acceleration`, gravity at `position`. kD acts on the change in error, so a target step kicks. Returns volts. |
+| `double calculate(target, measured, targetRate, velocity, acceleration, position, dt)` | The same, but kD acts on `targetRate` minus the measured rate, so a target step doesn't kick |
 | `double calculateVelocity(targetVelocity, measuredVelocity, targetAcceleration, dt)` | Velocity control. The target velocity is also the kV feedforward. |
 | `double calculateVelocity(targetVelocity, measuredVelocity, targetAcceleration, measuredPosition, dt)` | The same, with a position for `ARM_COSINE` gravity |
-| `double calculatePosition(targetPosition, measuredPosition, targetVelocity, targetAcceleration, dt)` | Position control, with feedforward from a profile, or 0 and 0 to just hold |
+| `double calculatePosition(targetPosition, measuredPosition, targetVelocity, targetAcceleration, dt)` | Position control, with feedforward from a profile, or 0 and 0 to just hold. `targetVelocity` is in position units per second, and kD uses it too. |
 | `double feedforward(velocity, acceleration, position)` | Just the feedforward, for open loop |
 | `double gravity(position)` | Just kG at a position |
 | `void reset()` | Clears the integral and error history |

@@ -75,7 +75,9 @@ flywheel.isAtTarget(50);   // within 50 RPM?
 
 ## Position controls
 
-`PositionVoltage(p)` runs PID on the position error, with kG for gravity. Fine for holding, harsh for big moves. When the target is moving, like a turret tracking a goal while the robot drives, pass its velocity with `withVelocity(v)`. kV then drives the mechanism along with the target instead of waiting for an error to build up.
+`PositionVoltage(p)` runs PID on the position error, with kG for gravity. Fine for holding, harsh for big moves. When the target is moving, like a turret tracking a goal while the robot drives, pass its velocity with `withVelocity(v)`. kV then drives the mechanism along with the target instead of waiting for an error to build up, and kD doesn't hold it back.
+
+With the default `staticSign`, `PositionVoltage` gets no kS while its velocity is 0. Give its slot `withStaticSign(StaticSign.ERROR)` and set a `staticDeadband`. See [kS sign](gains-and-tuning.md#ks-sign).
 
 `MotionMagicVoltage(p)` steps a trapezoid profile each loop: speed up at `motionMagic.acceleration`, cruise at `motionMagic.cruiseVelocity`, slow down to stop at `p`. The controller follows the profile's position, with kV and kA feedforward from its velocity and acceleration. So kP only has to fix what the feedforward missed.
 
@@ -87,7 +89,7 @@ lift.isAtTarget(0.5);         // profile done and within 0.5 in?
 
 ## Homing
 
-`resetPosition(p)` makes the current spot read as `p`, without resetting the encoder. Resetting the encoder costs a mode change that stops the motors.
+`resetPosition(p)` makes the current spot read as `p`, without resetting the encoder. Resetting the encoder costs a mode change that stops the motors. The homed spot keeps reading as `p` if you change `positionPerTick` live.
 
 ```java
 if (limitSwitch.isPressed()) {
@@ -102,7 +104,7 @@ if (limitSwitch.isPressed()) {
 | `getPosition()`, `getVelocity()` | Measured, in your units |
 | `getTarget()` | The last request's value |
 | `getSetpointPosition()`, `getSetpointVelocity()` | Where the profile or ramp is now |
-| `getVolts()` | Volts asked for after limits |
+| `getVolts()` | Volts asked for after limits, for every control |
 | `getPower()` | Power last written |
 | `getControlMode()` | The current control |
 | `getSlotNumber()` | The gain slot in use |

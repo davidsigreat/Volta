@@ -6,7 +6,11 @@ package io.github.davidsigreat.volta.controls;
  * <p>
  * When tracking a moving target, like a turret following a goal while the robot drives, set the
  * target's velocity too. It goes into the kV feedforward, so the mechanism keeps up instead of
- * lagging behind.
+ * lagging behind. kD compares the measured velocity to it too, so without it kD holds back a
+ * mechanism that's tracking.
+ * <p>
+ * With the default StaticSign.VELOCITY, kS does nothing while the velocity here is 0. Give the slot
+ * {@code withStaticSign(StaticSign.ERROR)} and a staticDeadband so kS pushes toward the target.
  * <pre>
  *   motor.set(new PositionVoltage(90));
  *   motor.set(turretRequest.withPosition(angle).withVelocity(angleRate));

@@ -38,7 +38,8 @@ public class VoltageMotor {
     private final BatteryVoltage battery;
     private final PIDSVAController controller;
     private VoltageMotorConfig config;
-    private long lastUpdateNanos = System.nanoTime();
+    private long lastUpdateNanos = 0;
+    private boolean hasRun = false;
 
     // The request, copied out of the last set() so the request object can be reused.
     private ControlMode mode = ControlMode.NEUTRAL;
@@ -53,7 +54,10 @@ public class VoltageMotor {
     private final TrapezoidProfile.State profileSetpoint = new TrapezoidProfile.State();
     private final TrapezoidProfile.State profileGoal = new TrapezoidProfile.State();
 
-    private double positionOffset = 0;
+    // The encoder reads zeroPosition at zeroTicks. Kept in ticks, so changing positionPerTick live
+    // doesn't move the spot that was homed.
+    private int zeroTicks = 0;
+    private double zeroPosition = 0;
     private double position = 0;
     private double velocity = 0;
     private double volts = 0;
@@ -144,7 +148,9 @@ public class VoltageMotor {
     }
 
     private void run(VoltageMotorConfig c, long now) {
-        double dt = Math.min((now - lastUpdateNanos) * 1e-9, c.maxLoopSeconds);
+        // No time has passed on the first run; counting from the constructor would include init.
+        double dt = hasRun ? Math.min((now - lastUpdateNanos) * 1e-9, c.maxLoopSeconds) : 0;
+        hasRun = true;
         lastUpdateNanos = now;
         readEncoder(c);
         controller.setSlot(c.getSlot(slot));
@@ -159,33 +165,44 @@ public class VoltageMotor {
 
         MotorOutputConfig output = c.motorOutput;
         switch (mode) {
-            case DUTY_CYCLE:
+            case DUTY_CYCLE: {
                 setZeroPower(zeroPower(output.neutralMode));
-                volts = target * battery.get();
-                writePower(limitPower(target, c), output);
+                double limitedPower = limitPower(target, c);
+                volts = limitedPower * battery.get();
+                writePower(limitedPower, output);
                 return;
+            }
             case VOLTAGE:
                 outputVolts(target, c);
                 return;
             case VELOCITY:
-                outputVolts(controller.calculate(target, velocity, target, requestAcceleration, position, dt), c);
+                outputVolts(controller.calculate(target, velocity, requestAcceleration,
+                        target, requestAcceleration, position, dt), c);
                 return;
             case MOTION_MAGIC_VELOCITY: {
                 double rate = requestAcceleration > 0 ? requestAcceleration : c.motionMagic.acceleration;
-                // No ramp rate at all means no ramp, not a ramp that never moves.
-                velocityRamp.maxRate = rate > 0 ? rate : Double.MAX_VALUE;
-                double setpoint = velocityRamp.calculate(target, dt);
-                outputVolts(controller.calculate(setpoint, velocity, setpoint, velocityRamp.getRate(), position, dt), c);
+                if (rate > 0) {
+                    velocityRamp.maxRate = rate;
+                    velocityRamp.calculate(target, dt);
+                } else {
+                    // No ramp rate at all means no ramp, not a ramp that never moves.
+                    velocityRamp.reset(target);
+                }
+                double setpoint = velocityRamp.getValue();
+                double setpointRate = velocityRamp.getRate();
+                outputVolts(controller.calculate(setpoint, velocity, setpointRate,
+                        setpoint, setpointRate, position, dt), c);
                 return;
             }
             case POSITION:
-                outputVolts(controller.calculate(target, position, feedforwardVelocity, 0, position, dt), c);
+                outputVolts(controller.calculate(target, position, toPositionRate(feedforwardVelocity, c),
+                        feedforwardVelocity, 0, position, dt), c);
                 return;
             case MOTION_MAGIC:
                 profileGoal.set(target, 0, 0);
                 TrapezoidProfile.step(dt, profileSetpoint, profileGoal,
                         c.motionMagic.cruiseVelocity, c.motionMagic.acceleration, profileSetpoint);
-                outputVolts(controller.calculate(profileSetpoint.position, position,
+                outputVolts(controller.calculate(profileSetpoint.position, position, profileSetpoint.velocity,
                         profileSetpoint.velocity, profileSetpoint.acceleration, position, dt), c);
                 return;
             case COAST:
@@ -203,8 +220,21 @@ public class VoltageMotor {
         DcMotorEx leader = motors[0];
         double positionPerTick = c.feedback.positionPerTick;
         double velocityPerTick = c.feedback.velocityPerTickPerSecond;
-        position = leader.getCurrentPosition() * positionPerTick + positionOffset;
+        position = toPosition(leader.getCurrentPosition(), c);
         velocity = leader.getVelocity() * (Double.isNaN(velocityPerTick) ? positionPerTick : velocityPerTick);
+    }
+
+    private double toPosition(int ticks, VoltageMotorConfig c) {
+        return (ticks - zeroTicks) * c.feedback.positionPerTick + zeroPosition;
+    }
+
+    // Velocity units to position units per second, which differ when velocityPerTickPerSecond is set.
+    private static double toPositionRate(double velocity, VoltageMotorConfig c) {
+        double velocityPerTick = c.feedback.velocityPerTickPerSecond;
+        if (Double.isNaN(velocityPerTick) || velocityPerTick == 0) {
+            return velocity;
+        }
+        return velocity * c.feedback.positionPerTick / velocityPerTick;
     }
 
     private void stop(DcMotor.ZeroPowerBehavior behavior, MotorOutputConfig output) {
@@ -269,9 +299,15 @@ public class VoltageMotor {
     /**
      * Makes the current spot read as this position, without resetting the encoder (which would
      * cost a mode change and stop the motors). For homing against a hard stop or a limit switch.
+     * This spot keeps reading as newPosition if positionPerTick is changed later.
      */
     public void resetPosition(double newPosition) {
-        positionOffset = newPosition - motors[0].getCurrentPosition() * config.feedback.positionPerTick;
+        int ticks = motors[0].getCurrentPosition();
+        if (mode == ControlMode.POSITION || mode == ControlMode.MOTION_MAGIC) {
+            controller.shiftMeasured(newPosition - toPosition(ticks, config));
+        }
+        zeroTicks = ticks;
+        zeroPosition = newPosition;
         position = newPosition;
         profileSetpoint.set(newPosition, 0, 0);
     }
@@ -333,7 +369,7 @@ public class VoltageMotor {
         return mode == ControlMode.MOTION_MAGIC_VELOCITY ? velocityRamp.getValue() : target;
     }
 
-    /** The volts asked for after limits, before dividing by the battery. */
+    /** The volts asked for after limits, before dividing by the battery. For duty cycle, the power times the battery. */
     public double getVolts() {
         return volts;
     }

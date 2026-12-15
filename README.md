@@ -9,7 +9,7 @@ lift.set(new MotionMagicVoltage(28));   // move to 28 inches along a smooth prof
 lift.update();                          // once per loop
 ```
 
-> **Status: 0.1.0, early.** The math is covered by unit tests and simulations. Hardware testing on FTC 22536 BIOBUZZ's robot is in progress. Expect small API changes before 1.0.
+> **Status: 0.2.0, early.** The math is covered by unit tests and simulations. Hardware testing on FTC 22536 BIOBUZZ's robot is in progress. Expect small API changes before 1.0.
 
 ## Features
 
@@ -32,7 +32,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.davidsigreat:Volta:v0.1.0'
+    implementation 'com.github.davidsigreat:Volta:v0.2.0'
 }
 ```
 

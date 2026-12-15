@@ -35,7 +35,7 @@ public class VoltageMotorConfig {
      * MotionMagicVelocityVoltage.
      */
     public MotionMagicConfig motionMagic = new MotionMagicConfig();
-    /** The longest loop time the control will use, in seconds. The first loop's includes all of init. */
+    /** The longest loop time the control will use, in seconds. Caps the jump after a stall. */
     public double maxLoopSeconds = 0.1;
     /**
      * The shortest time between control runs, in seconds. update() calls sooner than this do

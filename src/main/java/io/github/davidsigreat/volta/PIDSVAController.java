@@ -11,6 +11,10 @@ import io.github.davidsigreat.volta.configs.StaticSign;
  *   volts = kS * sign + kV * velocity + kA * acceleration + kG * gravity   (feedforward)
  *         + kP * error + kI * integral + kD * errorRate                    (feedback)
  * </pre>
+ * For velocity and position control, errorRate is the rate the target is meant to move at (the
+ * acceleration or velocity you pass in) minus the measured rate. So a target that steps to a new
+ * value doesn't kick through kD.
+ * <p>
  * Send the result through BatteryVoltage.toPower(), so the gains hold on any battery charge. Most
  * mechanisms are easier through VoltageMotor, which does that and runs this every loop.
  * <p>
@@ -31,8 +35,10 @@ public class PIDSVAController {
 
     private double integral = 0;
     private double lastError = 0;
+    private double lastTarget = 0;
+    private double lastMeasured = 0;
     private double errorRate = 0;
-    private boolean hasLastError = false;
+    private boolean hasLast = false;
 
     // Each term of the last calculate(), in volts, for telemetry and tuning.
     private double feedforwardVolts = 0;
@@ -78,30 +84,48 @@ public class PIDSVAController {
      */
     public double calculateVelocity(double targetVelocity, double measuredVelocity,
                                     double targetAcceleration, double dt) {
-        return calculate(targetVelocity, measuredVelocity, targetVelocity, targetAcceleration, 0, dt);
+        return calculate(targetVelocity, measuredVelocity, targetAcceleration,
+                targetVelocity, targetAcceleration, 0, dt);
     }
 
     /** Velocity control with ARM_COSINE gravity: the same, plus the measured position for kG. */
     public double calculateVelocity(double targetVelocity, double measuredVelocity, double targetAcceleration,
                                     double measuredPosition, double dt) {
-        return calculate(targetVelocity, measuredVelocity, targetVelocity, targetAcceleration,
-                measuredPosition, dt);
+        return calculate(targetVelocity, measuredVelocity, targetAcceleration,
+                targetVelocity, targetAcceleration, measuredPosition, dt);
     }
 
-    /** Position control: velocity and acceleration are the profile's, for the feedforward. */
+    /**
+     * Position control: velocity and acceleration are the profile's, for the feedforward. The
+     * velocity is also what kD compares the measured velocity to, so it has to be in position units
+     * per second. With 0, kD just damps the motion.
+     */
     public double calculatePosition(double targetPosition, double measuredPosition,
                                     double targetVelocity, double targetAcceleration, double dt) {
-        return calculate(targetPosition, measuredPosition, targetVelocity, targetAcceleration,
-                measuredPosition, dt);
+        return calculate(targetPosition, measuredPosition, targetVelocity,
+                targetVelocity, targetAcceleration, measuredPosition, dt);
     }
 
     /**
      * The general form: feedback on (target - measured), feedforward on the given velocity and
      * acceleration, and gravity at the measured position. dt is the seconds since the last call.
      * Returns volts.
+     * <p>
+     * kD acts on the change in (target - measured), so a target that steps kicks through it. Use
+     * the version that takes targetRate to avoid that.
      */
     public double calculate(double target, double measured, double velocity, double acceleration,
                             double position, double dt) {
+        double targetRate = hasLast && dt > 0 ? (target - lastTarget) * (1 / dt) : 0;
+        return calculate(target, measured, targetRate, velocity, acceleration, position, dt);
+    }
+
+    /**
+     * The general form, with the rate the target is meant to move at, in target units per second.
+     * kD acts on (targetRate - measured rate), so a step in the target doesn't kick through it.
+     */
+    public double calculate(double target, double measured, double targetRate, double velocity,
+                            double acceleration, double position, double dt) {
         SlotConfig gains = slot;
         ClosedLoopConfig settings = closedLoop;
         double error = target - measured;
@@ -122,9 +146,9 @@ public class PIDSVAController {
             if (Math.abs(error) < settings.integralZone) {
                 integral += error * dt;
             }
-            if (hasLastError) {
-                double inverseDt = 1 / dt;
-                errorRate += settings.derivativeFilter * ((error - lastError) * inverseDt - errorRate);
+            if (hasLast) {
+                double measuredRate = (measured - lastMeasured) * (1 / dt);
+                errorRate += settings.derivativeFilter * (targetRate - measuredRate - errorRate);
             }
         }
         // Keep the integral where kI can't add more than maxIntegralVolts, so it can't wind up.
@@ -136,7 +160,9 @@ public class PIDSVAController {
         derivativeVolts = gains.kD * errorRate;
 
         lastError = error;
-        hasLastError = true;
+        lastTarget = target;
+        lastMeasured = measured;
+        hasLast = true;
         return feedforwardVolts + proportionalVolts + integralVolts + derivativeVolts;
     }
 
@@ -162,7 +188,12 @@ public class PIDSVAController {
         integral = 0;
         lastError = 0;
         errorRate = 0;
-        hasLastError = false;
+        hasLast = false;
+    }
+
+    // The sensor's zero moved by this much, which isn't motion, so kD shouldn't see it.
+    void shiftMeasured(double change) {
+        lastMeasured += change;
     }
 
     /** The feedforward of the last calculate(), including gravity, in volts. */

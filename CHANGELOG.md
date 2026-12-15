@@ -1,12 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- kD no longer kicks when the target of `PositionVoltage` or `VelocityVoltage` steps. It now acts on the target's velocity (or acceleration) minus the measured one, instead of the change in error. If you track a moving target with `PositionVoltage` and kD, pass its velocity with `withVelocity()`, or kD will hold the mechanism back.
+- `PIDSVAController.calculatePosition()` and `calculateVelocity()` do the same. `calculate()` still uses the change in error, and has a new version that takes the target's rate.
+- `getVolts()` is after limits for `DutyCycleOut` too.
+- `resetPosition()` holds when `positionPerTick` is changed live: the homed spot keeps its position.
+- The first `update()` no longer counts the time since the constructor, so it doesn't bump the integral or ramp.
+- `MotionMagicVelocityVoltage` with no ramp rate steps straight to the target, without a one-loop kA spike.
+- Docs: `PositionVoltage` needs `StaticSign.ERROR` for kS to help it hold.
+
 ## 0.2.0 (2026-12-09)
 
 - `VoltageMotorConfig.updatePeriodSeconds`: `update()` calls sooner than this after the last run do nothing, so a slow mechanism skips its encoder read and motor writes in between. A new control, slot or config still runs right away. 0 (the default) runs every call.
 - `VoltageMotor.update()` returns whether it ran.
 - `BatteryVoltage(HardwareMap)` reads the hub plugged in over USB (the Control Hub) instead of whichever sensor comes first, since a hub over RS485 is slower to read. New `BatteryVoltage(VoltageSensor)` to pick one.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-10)
 
 First version, extracted from FTC 22536 BIOBUZZ's 2026 robot code.
 

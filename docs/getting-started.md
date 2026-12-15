@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.davidsigreat:Volta:v0.1.0'
+    implementation 'com.github.davidsigreat:Volta:v0.2.0'
 }
 ```
 
