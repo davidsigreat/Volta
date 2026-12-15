@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-14)
 
 - kD no longer kicks when the target of `PositionVoltage` or `VelocityVoltage` steps. It now acts on the target's velocity (or acceleration) minus the measured one, instead of the change in error. If you track a moving target with `PositionVoltage` and kD, pass its velocity with `withVelocity()`, or kD will hold the mechanism back.
 - `PIDSVAController.calculatePosition()` and `calculateVelocity()` do the same. `calculate()` still uses the change in error, and has a new version that takes the target's rate.
