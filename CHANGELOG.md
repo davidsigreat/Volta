@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-16)
 
 Volta has its own names now. Nothing about how the control works has changed, but code written for 0.3.0 needs these updates:
 
