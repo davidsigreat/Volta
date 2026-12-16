@@ -1,9 +1,9 @@
 package io.github.davidsigreat.volta;
 
-import io.github.davidsigreat.volta.configs.ClosedLoopConfig;
-import io.github.davidsigreat.volta.configs.GravityType;
-import io.github.davidsigreat.volta.configs.SlotConfig;
-import io.github.davidsigreat.volta.configs.StaticSign;
+import io.github.davidsigreat.volta.settings.FrictionMode;
+import io.github.davidsigreat.volta.settings.Gains;
+import io.github.davidsigreat.volta.settings.GravityModel;
+import io.github.davidsigreat.volta.settings.LoopSettings;
 
 /**
  * Feedforward plus PID feedback, in volts:
@@ -23,15 +23,15 @@ import io.github.davidsigreat.volta.configs.StaticSign;
  * targetVelocity, targetAcceleration, dt). The velocity and acceleration come from a motion profile,
  * or are 0 to just hold a position.
  * <p>
- * The gains come from a SlotConfig and the shared settings from a ClosedLoopConfig. Both are read
- * every calculation, so they can be tuned live or swapped with setSlot().
+ * The gains come from a Gains object and the shared settings from a LoopSettings. Both are read
+ * every calculation, so they can be tuned live or swapped with setGains().
  * <p>
  * Plain Java, so it can be tested without a robot. One controller per mechanism, since it keeps state.
  */
 public class PIDSVAController {
 
-    private SlotConfig slot;
-    private ClosedLoopConfig closedLoop;
+    private Gains gains;
+    private LoopSettings loopSettings;
 
     private double integral = 0;
     private double lastError = 0;
@@ -48,39 +48,39 @@ public class PIDSVAController {
     private double derivativeVolts = 0;
 
     /** A controller using these gains, with default closed loop settings. */
-    public PIDSVAController(SlotConfig slot) {
-        this(slot, new ClosedLoopConfig());
+    public PIDSVAController(Gains gains) {
+        this(gains, new LoopSettings());
     }
 
     /** A controller using these gains and closed loop settings. */
-    public PIDSVAController(SlotConfig slot, ClosedLoopConfig closedLoop) {
-        this.slot = slot;
-        this.closedLoop = closedLoop;
+    public PIDSVAController(Gains gains, LoopSettings loopSettings) {
+        this.gains = gains;
+        this.loopSettings = loopSettings;
     }
 
     /** The gains in use. */
-    public SlotConfig getSlot() {
-        return slot;
+    public Gains getGains() {
+        return gains;
     }
 
     /** Switches to other gains. Doesn't reset; call reset() too if the switch should start fresh. */
-    public void setSlot(SlotConfig slot) {
-        this.slot = slot;
+    public void setGains(Gains gains) {
+        this.gains = gains;
     }
 
     /** The closed loop settings in use. */
-    public ClosedLoopConfig getClosedLoop() {
-        return closedLoop;
+    public LoopSettings getLoopSettings() {
+        return loopSettings;
     }
 
     /** Switches to other closed loop settings. */
-    public void setClosedLoop(ClosedLoopConfig closedLoop) {
-        this.closedLoop = closedLoop;
+    public void setLoopSettings(LoopSettings loopSettings) {
+        this.loopSettings = loopSettings;
     }
 
     /**
      * Velocity control: the target velocity is both the setpoint and the kV feedforward. For an arm
-     * with ARM_COSINE gravity, use the version that takes the measured position.
+     * with COSINE gravity, use the version that takes the measured position.
      */
     public double calculateVelocity(double targetVelocity, double measuredVelocity,
                                     double targetAcceleration, double dt) {
@@ -88,7 +88,7 @@ public class PIDSVAController {
                 targetVelocity, targetAcceleration, 0, dt);
     }
 
-    /** Velocity control with ARM_COSINE gravity: the same, plus the measured position for kG. */
+    /** Velocity control with COSINE gravity: the same, plus the measured position for kG. */
     public double calculateVelocity(double targetVelocity, double measuredVelocity, double targetAcceleration,
                                     double measuredPosition, double dt) {
         return calculate(targetVelocity, measuredVelocity, targetAcceleration,
@@ -126,21 +126,21 @@ public class PIDSVAController {
      */
     public double calculate(double target, double measured, double targetRate, double velocity,
                             double acceleration, double position, double dt) {
-        SlotConfig gains = slot;
-        ClosedLoopConfig settings = closedLoop;
+        Gains g = gains;
+        LoopSettings settings = loopSettings;
         double error = target - measured;
 
         double staticDirection;
-        if (gains.staticSign == StaticSign.VELOCITY) {
+        if (g.frictionMode == FrictionMode.VELOCITY) {
             staticDirection = Math.signum(velocity);
         } else {
             staticDirection = Math.abs(error) > settings.staticDeadband ? Math.signum(error) : 0;
         }
         gravityVolts = gravity(position);
-        feedforwardVolts = gains.kS * staticDirection + gains.kV * velocity + gains.kA * acceleration
+        feedforwardVolts = g.kS * staticDirection + g.kV * velocity + g.kA * acceleration
                 + gravityVolts;
 
-        proportionalVolts = gains.kP * error;
+        proportionalVolts = g.kP * error;
 
         if (dt > 0) {
             if (Math.abs(error) < settings.integralZone) {
@@ -152,12 +152,12 @@ public class PIDSVAController {
             }
         }
         // Keep the integral where kI can't add more than maxIntegralVolts, so it can't wind up.
-        if (gains.kI != 0) {
-            double maxIntegral = Math.abs(settings.maxIntegralVolts / gains.kI);
+        if (g.kI != 0) {
+            double maxIntegral = Math.abs(settings.maxIntegralVolts / g.kI);
             integral = Math.max(-maxIntegral, Math.min(maxIntegral, integral));
         }
-        integralVolts = gains.kI * integral;
-        derivativeVolts = gains.kD * errorRate;
+        integralVolts = g.kI * integral;
+        derivativeVolts = g.kD * errorRate;
 
         lastError = error;
         lastTarget = target;
@@ -168,15 +168,15 @@ public class PIDSVAController {
 
     /** Volts to hold against gravity at a position. */
     public double gravity(double position) {
-        if (slot.gravityType == GravityType.ARM_COSINE) {
-            return slot.kG * Math.cos((position - closedLoop.armHorizontalPosition) * closedLoop.positionToRadians);
+        if (gains.gravityModel == GravityModel.COSINE) {
+            return gains.kG * Math.cos((position - loopSettings.armHorizontalPosition) * loopSettings.positionToRadians);
         }
-        return slot.kG;
+        return gains.kG;
     }
 
     /** Just the feedforward, for running open loop on a known motion. */
     public double feedforward(double velocity, double acceleration, double position) {
-        return slot.kS * Math.signum(velocity) + slot.kV * velocity + slot.kA * acceleration
+        return gains.kS * Math.signum(velocity) + gains.kV * velocity + gains.kA * acceleration
                 + gravity(position);
     }
 

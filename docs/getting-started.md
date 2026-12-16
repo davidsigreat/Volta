@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.davidsigreat:Volta:v0.3.0'
+    implementation 'com.github.davidsigreat:Volta:v0.4.0'
 }
 ```
 
@@ -21,8 +21,8 @@ Sync Gradle. The classes are in three packages:
 | Package | What's in it |
 |---|---|
 | `io.github.davidsigreat.volta` | `VoltageMotor`, `BatteryVoltage`, `PIDSVAController`, `TrapezoidProfile`, `SlewRateLimiter` |
-| `io.github.davidsigreat.volta.configs` | `VoltageMotorConfig`, `SlotConfig` and the other settings |
-| `io.github.davidsigreat.volta.controls` | Control requests: `VoltageOut`, `MotionMagicVoltage`, ... |
+| `io.github.davidsigreat.volta.settings` | `MotorSettings`, `Gains` and the other settings |
+| `io.github.davidsigreat.volta.commands` | Commands: `Volts`, `Glide`, ... |
 
 ## 2. Turn on bulk caching
 
@@ -48,14 +48,14 @@ public void loop() {
 }
 ```
 
-## 3. Write a configuration
+## 3. Write the settings
 
-The configuration says how the motor runs. Start with just the units, and leave the gains at 0 for now:
+The settings say how the motor runs. Start with just the units, and leave the gains at 0 for now:
 
 ```java
-public static VoltageMotorConfig LIFT_CONFIG = new VoltageMotorConfig()
+public static MotorSettings LIFT_SETTINGS = new MotorSettings()
         // 1.5 in spool, 384.5 ticks per output revolution (goBILDA 435 RPM)
-        .withFeedback(new FeedbackConfig().withPositionPerTick(Math.PI * 1.5 / 384.5));
+        .withEncoderUnits(new EncoderUnits().withPositionPerTick(Math.PI * 1.5 / 384.5));
 ```
 
 Volta works in whatever units you choose. Pick ones that mean something for the mechanism: inches for a lift, degrees for an arm, RPM for a flywheel. With `positionPerTick` in inches, velocity is in inches per second. For a flywheel in RPM, set `velocityPerTickPerSecond = 60.0 / ticksPerRev` instead.
@@ -69,7 +69,7 @@ DcMotorEx left = hardwareMap.get(DcMotorEx.class, "liftLeft");    // this one ha
 DcMotorEx right = hardwareMap.get(DcMotorEx.class, "liftRight");
 right.setDirection(DcMotorSimple.Direction.REVERSE);
 
-VoltageMotor lift = new VoltageMotor(new BatteryVoltage(hardwareMap), LIFT_CONFIG, left, right);
+VoltageMotor lift = new VoltageMotor(new BatteryVoltage(hardwareMap), LIFT_SETTINGS, left, right);
 ```
 
 - The **first motor is the leader**. Its encoder is the one read, so it must be the one with the encoder cable.
@@ -81,10 +81,10 @@ VoltageMotor lift = new VoltageMotor(new BatteryVoltage(hardwareMap), LIFT_CONFI
 Before any closed loop control, drive it open loop and make sure the numbers make sense:
 
 ```java
-private final VoltageOut manual = new VoltageOut(0);
+private final Volts manual = new Volts(0);
 
 // loop()
-lift.set(manual.withOutput(-gamepad1.left_stick_y * 6));   // up to 6 V either way
+lift.set(manual.to(-gamepad1.left_stick_y * 6));   // up to 6 V either way
 lift.update();
 
 telemetry.addData("Position", lift.getPosition());
@@ -96,44 +96,44 @@ Positive volts should move the lift up, and the position should count up. If it 
 
 ## 6. Tune, then use a closed loop control
 
-Find kS, kV, kG and kP with the [tuning guide](gains-and-tuning.md), then add them and the rest of the configuration:
+Find kS, kV, kG and kP with the [tuning guide](gains-and-tuning.md), then add them and the rest of the settings:
 
 ```java
-public static VoltageMotorConfig LIFT_CONFIG = new VoltageMotorConfig()
-        .withSlot0(new SlotConfig(0.8, 0, 0, 0.15, 0.12, 0.004, 0.35))   // kP kI kD kS kV kA kG
-        .withFeedback(new FeedbackConfig().withPositionPerTick(Math.PI * 1.5 / 384.5))
-        .withSoftLimits(new SoftLimitConfig().withLimits(0, 30))
-        .withMotionMagic(new MotionMagicConfig(40, 120));   // 40 in/s cruise, 120 in/s²
+public static MotorSettings LIFT_SETTINGS = new MotorSettings()
+        .withGains0(new Gains(0.8, 0, 0, 0.15, 0.12, 0.004, 0.35))   // kP kI kD kS kV kA kG
+        .withEncoderUnits(new EncoderUnits().withPositionPerTick(Math.PI * 1.5 / 384.5))
+        .withTravelLimits(new TravelLimits().withRange(0, 30))
+        .withGlideLimits(new GlideLimits(40, 120));   // 40 in/s top speed, 120 in/s²
 ```
 
 ```java
-private final MotionMagicVoltage liftRequest = new MotionMagicVoltage(0);
+private final Glide liftGlide = new Glide(0);
 
 // loop()
-if (gamepad1.a) liftRequest.withPosition(28);
-if (gamepad1.b) liftRequest.withPosition(0);
-lift.set(liftRequest);
+if (gamepad1.a) liftGlide.to(28);
+if (gamepad1.b) liftGlide.to(0);
+lift.set(liftGlide);
 lift.update();
 ```
 
-`set()` only records the request, so calling it every loop is fine. `update()` does the work: read the encoder, run the control, write the motors. Call it **exactly once per loop**, even when no button is pressed. That's what keeps the lift holding its position.
+`set()` only records the command, so calling it every loop is fine. `update()` does the work: read the encoder, run the control, write the motors. Call it **exactly once per loop**, even when no button is pressed. That's what keeps the lift holding its position.
 
-Make one request object per mechanism and change it with its `with...` methods, as above. `new MotionMagicVoltage(28)` every loop works too, but it makes garbage that the Java garbage collector has to clean up.
+Make one command object per mechanism and change it with `to()`, as above. `new Glide(28)` every loop works too, but it makes garbage that the Java garbage collector has to clean up.
 
 ## 7. Tune live
 
-Put the configuration in a Panels `@Configurable` (or FTC Dashboard `@Config`) class. The motor reads it every loop, so changes take effect right away.
+Put the settings in a Panels `@Configurable` (or FTC Dashboard `@Config`) class. The motor reads them every loop, so changes take effect right away.
 
 ```java
 @Configurable
 public class LiftConstants {
-    public static VoltageMotorConfig CONFIG = new VoltageMotorConfig()
-            .withSlot0(new SlotConfig(0.8, 0, 0, 0.15, 0.12, 0.004, 0.35));
+    public static MotorSettings SETTINGS = new MotorSettings()
+            .withGains0(new Gains(0.8, 0, 0, 0.15, 0.12, 0.004, 0.35));
 }
 ```
 
 ## Next
 
-- [Controls](controls.md): every control request
-- [Configuration](configuration.md): every setting, and gain slots
+- [Commands](commands.md): every command
+- [Settings](settings.md): every setting, and sets of gains
 - [Examples](examples.md): flywheel, arm and turret

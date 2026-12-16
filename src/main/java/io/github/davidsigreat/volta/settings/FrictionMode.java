@@ -1,11 +1,11 @@
-package io.github.davidsigreat.volta.configs;
+package io.github.davidsigreat.volta.settings;
 
 /** Which way kS pushes. */
-public enum StaticSign {
+public enum FrictionMode {
     /**
      * The direction of the target velocity. For velocity control and profiled motion, where
      * friction opposes the commanded motion. No kS while the target velocity is 0, so a
-     * PositionVoltage with no velocity gets none; use ERROR for that.
+     * Hold gets none unless movingAt() is set; use ERROR for that.
      */
     VELOCITY,
     /**

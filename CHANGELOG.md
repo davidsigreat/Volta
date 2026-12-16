@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+Volta has its own names now. Nothing about how the control works has changed, but code written for 0.3.0 needs these updates:
+
+| 0.3.0 | 0.4.0 |
+|---|---|
+| packages `controls`, `configs` | `commands`, `settings` |
+| the profiled position request and its config | `Glide`, `GlideLimits` (`maxVelocity`, `maxAcceleration`) |
+| the ramped velocity request, `withAcceleration(a)` | `Ramp`, `atRate(a)` |
+| `PositionVoltage`, `withVelocity(v)` | `Hold`, `movingAt(v)` |
+| `VelocityVoltage`, `withAcceleration(a)` | `Spin`, `acceleratingAt(a)` |
+| `VoltageOut`, `DutyCycleOut` | `Volts`, `Power` |
+| `NeutralOut`, `CoastOut`, `StaticBrake` | `Stop`, `Coast`, `Brake` |
+| `withPosition(x)`, `withVelocity(x)`, `withOutput(x)` for the target | `to(x)` |
+| `SlotConfig`, `slot0`, `withSlot(n)` | `Gains`, `gains0`, `withGains(n)` |
+| `VoltageMotorConfig`, `motor.apply()`, `getConfig()` | `MotorSettings`, `motor.use()`, `getSettings()` |
+| `MotorOutputConfig`, `withPeakVolts(forward, reverse)` | `OutputLimits`, `withVoltRange(min, max)`. **The order is swapped.** |
+| `SoftLimitConfig`, `withLimits(reverse, forward)` | `TravelLimits`, `withRange(min, max)` |
+| `FeedbackConfig`, `ClosedLoopConfig` | `EncoderUnits`, `LoopSettings` |
+| `NeutralMode`, `GravityType`, `StaticSign` | `StopMode`, `GravityModel` (`CONSTANT`, `COSINE`), `FrictionMode` |
+| `ControlRequest`, `ControlMode` | `MotorCommand`, `CommandType` |
+| `getControlMode()`, `getSlotNumber()` | `getCommandType()`, `getGainSet()` |
+
+- Rewrote the guides for commands and settings.
+- Added the WPILib license notice for `TrapezoidProfile`, which is adapted from WPILib's.
+
 ## 0.3.0 (2026-12-14)
 
 - kD no longer kicks when the target of `PositionVoltage` or `VelocityVoltage` steps. It now acts on the target's velocity (or acceleration) minus the measured one, instead of the change in error. If you track a moving target with `PositionVoltage` and kD, pass its velocity with `withVelocity()`, or kD will hold the mechanism back.
@@ -7,7 +33,7 @@
 - `getVolts()` is after limits for `DutyCycleOut` too.
 - `resetPosition()` holds when `positionPerTick` is changed live: the homed spot keeps its position.
 - The first `update()` no longer counts the time since the constructor, so it doesn't bump the integral or ramp.
-- `MotionMagicVelocityVoltage` with no ramp rate steps straight to the target, without a one-loop kA spike.
+- The ramped velocity request with no ramp rate steps straight to the target, without a one-loop kA spike.
 - Docs: `PositionVoltage` needs `StaticSign.ERROR` for kS to help it hold.
 
 ## 0.2.0 (2026-12-09)
@@ -18,13 +44,13 @@
 
 ## 0.1.0 (2026-11-10)
 
-First version, extracted from FTC 22536 BIOBUZZ's 2026 robot code.
+First version, extracted from FTC 22536's robot code for the 2026-2027 BIOBUZZ season.
 
 - `VoltageMotor` with one `set(request)` for every control, and `update()` once per loop. Followers, peak voltages, soft limits, position reset, and skipped tiny writes.
-- Control requests: `DutyCycleOut`, `VoltageOut`, `VelocityVoltage`, `MotionMagicVelocityVoltage`, `PositionVoltage`, `MotionMagicVoltage`, `NeutralOut`, `CoastOut` and `StaticBrake`.
-- `VoltageMotorConfig`, read live every loop, with three gain slots (`SlotConfig`) and `ClosedLoopConfig`, `FeedbackConfig`, `MotorOutputConfig`, `SoftLimitConfig` and `MotionMagicConfig`.
+- Control requests: `DutyCycleOut`, `VoltageOut`, `VelocityVoltage`, a ramped velocity request, `PositionVoltage`, a profiled position request, `NeutralOut`, `CoastOut` and `StaticBrake`.
+- `VoltageMotorConfig`, read live every loop, with three gain slots (`SlotConfig`) and `ClosedLoopConfig`, `FeedbackConfig`, `MotorOutputConfig`, `SoftLimitConfig` and the motion profile limits.
 - `PIDSVAController`: kS/kV/kA/kG feedforward and PID feedback in volts, with elevator and arm cosine gravity, velocity or error kS sign, integral zone and cap, and a filtered derivative.
-- `TrapezoidProfile`: Motion Magic profiles that restart cleanly when the goal changes.
+- `TrapezoidProfile`: motion profiles that restart cleanly when the goal changes.
 - `SlewRateLimiter` and `BatteryVoltage`.
 - Javadoc on every public class, method and field, and guides in `docs/`.
 - Unit tests for the controller, profile, ramp, control requests and slots.

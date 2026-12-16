@@ -1,7 +1,7 @@
-package io.github.davidsigreat.volta.configs;
+package io.github.davidsigreat.volta.settings;
 
 /** How encoder ticks become position and velocity, in the units you choose. */
-public class FeedbackConfig {
+public class EncoderUnits {
     /**
      * Encoder ticks to position units: position = ticks * positionPerTick. Inches per tick for a
      * lift, degrees per tick for an arm.
@@ -14,14 +14,14 @@ public class FeedbackConfig {
      */
     public double velocityPerTickPerSecond = Double.NaN;
 
-    /** Sets positionPerTick and returns this config. */
-    public FeedbackConfig withPositionPerTick(double positionPerTick) {
+    /** Sets positionPerTick and returns these settings. */
+    public EncoderUnits withPositionPerTick(double positionPerTick) {
         this.positionPerTick = positionPerTick;
         return this;
     }
 
-    /** Sets velocityPerTickPerSecond and returns this config. */
-    public FeedbackConfig withVelocityPerTickPerSecond(double velocityPerTickPerSecond) {
+    /** Sets velocityPerTickPerSecond and returns these settings. */
+    public EncoderUnits withVelocityPerTickPerSecond(double velocityPerTickPerSecond) {
         this.velocityPerTickPerSecond = velocityPerTickPerSecond;
         return this;
     }

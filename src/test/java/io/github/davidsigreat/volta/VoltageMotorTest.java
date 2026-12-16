@@ -10,18 +10,18 @@ import org.junit.Test;
 
 import java.lang.reflect.Proxy;
 
-import io.github.davidsigreat.volta.configs.FeedbackConfig;
-import io.github.davidsigreat.volta.configs.MotionMagicConfig;
-import io.github.davidsigreat.volta.configs.MotorOutputConfig;
-import io.github.davidsigreat.volta.configs.SlotConfig;
-import io.github.davidsigreat.volta.configs.SoftLimitConfig;
-import io.github.davidsigreat.volta.configs.StaticSign;
-import io.github.davidsigreat.volta.configs.VoltageMotorConfig;
-import io.github.davidsigreat.volta.controls.DutyCycleOut;
-import io.github.davidsigreat.volta.controls.MotionMagicVelocityVoltage;
-import io.github.davidsigreat.volta.controls.MotionMagicVoltage;
-import io.github.davidsigreat.volta.controls.PositionVoltage;
-import io.github.davidsigreat.volta.controls.VelocityVoltage;
+import io.github.davidsigreat.volta.commands.Glide;
+import io.github.davidsigreat.volta.commands.Hold;
+import io.github.davidsigreat.volta.commands.Power;
+import io.github.davidsigreat.volta.commands.Ramp;
+import io.github.davidsigreat.volta.commands.Spin;
+import io.github.davidsigreat.volta.settings.EncoderUnits;
+import io.github.davidsigreat.volta.settings.FrictionMode;
+import io.github.davidsigreat.volta.settings.Gains;
+import io.github.davidsigreat.volta.settings.GlideLimits;
+import io.github.davidsigreat.volta.settings.MotorSettings;
+import io.github.davidsigreat.volta.settings.OutputLimits;
+import io.github.davidsigreat.volta.settings.TravelLimits;
 
 // Runs VoltageMotor on a fake motor and a battery that always reads 12 V.
 public class VoltageMotorTest {
@@ -51,7 +51,7 @@ public class VoltageMotorTest {
     }
 
     private final FakeMotor fake = new FakeMotor();
-    private final VoltageMotorConfig config = new VoltageMotorConfig();
+    private final MotorSettings settings = new MotorSettings();
 
     private VoltageMotor makeMotor() {
         VoltageSensor sensor = (VoltageSensor) Proxy.newProxyInstance(
@@ -61,7 +61,7 @@ public class VoltageMotorTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        return new VoltageMotor(new BatteryVoltage(sensor), config, fake.motor);
+        return new VoltageMotor(new BatteryVoltage(sensor), settings, fake.motor);
     }
 
     // Lets some time pass first, so dt isn't 0.
@@ -71,16 +71,16 @@ public class VoltageMotorTest {
     }
 
     @Test
-    public void dutyCycleVoltsAreAfterLimits() {
-        config.withMotorOutput(new MotorOutputConfig().withPeakVolts(6, -6))
-                .withSoftLimits(new SoftLimitConfig().withLimits(0, 100));
+    public void powerVoltsAreAfterLimits() {
+        settings.withOutputLimits(new OutputLimits().withVoltRange(-6, 6))
+                .withTravelLimits(new TravelLimits().withRange(0, 100));
         VoltageMotor motor = makeMotor();
 
-        motor.set(new DutyCycleOut(0.25));
+        motor.set(new Power(0.25));
         motor.update();
         assertEquals(3, motor.getVolts(), 1e-9);
 
-        motor.set(new DutyCycleOut(1));
+        motor.set(new Power(1));
         motor.update();
         assertEquals(6, motor.getVolts(), 1e-9);
         assertEquals(0.5, fake.power, 1e-9);
@@ -93,28 +93,28 @@ public class VoltageMotorTest {
 
     @Test
     public void targetStepsDontKickThroughKD() throws InterruptedException {
-        config.withSlot0(new SlotConfig().withKD(1));
+        settings.withGains0(new Gains().withKD(1));
         VoltageMotor motor = makeMotor();
 
-        motor.set(new PositionVoltage(0));
+        motor.set(new Hold(0));
         motor.update();
-        motor.set(new PositionVoltage(100));
+        motor.set(new Hold(100));
         updateLater(motor);
         assertEquals(0, motor.getController().getDerivativeVolts(), 0);
 
-        motor.set(new VelocityVoltage(0));
+        motor.set(new Spin(0));
         motor.update();
-        motor.set(new VelocityVoltage(3000));
+        motor.set(new Spin(3000));
         updateLater(motor);
         assertEquals(0, motor.getController().getDerivativeVolts(), 0);
     }
 
     @Test
     public void positionFeedforwardIsConvertedForKD() throws InterruptedException {
-        config.withSlot0(new SlotConfig().withKD(1).withKV(1)).withFeedback(new FeedbackConfig()
+        settings.withGains0(new Gains().withKD(1).withKV(1)).withEncoderUnits(new EncoderUnits()
                 .withPositionPerTick(2).withVelocityPerTickPerSecond(0.5));
         VoltageMotor motor = makeMotor();
-        motor.set(new PositionVoltage(0).withVelocity(3));
+        motor.set(new Hold(0).movingAt(3));
         motor.update();
         updateLater(motor);
         // 3 velocity units are 6 ticks/s, so 12 position units/s; kV still gets the 3.
@@ -124,20 +124,20 @@ public class VoltageMotorTest {
 
     @Test
     public void homingDoesntKickThroughKD() throws InterruptedException {
-        config.withSlot0(new SlotConfig().withKD(1)).withMotionMagic(new MotionMagicConfig(40, 120));
+        settings.withGains0(new Gains().withKD(1)).withGlideLimits(new GlideLimits(40, 120));
         fake.ticks = 500;
         VoltageMotor motor = makeMotor();
-        motor.set(new PositionVoltage(500));
+        motor.set(new Hold(500));
         motor.update();
         motor.resetPosition(0);
         updateLater(motor);
         assertEquals(0, motor.getPosition(), 0);
         assertEquals(0, motor.getController().getDerivativeVolts(), 1e-9);
 
-        motor.set(new MotionMagicVoltage(0));
+        motor.set(new Glide(0));
         motor.update();
         motor.resetPosition(20);
-        motor.set(new MotionMagicVoltage(20));
+        motor.set(new Glide(20));
         updateLater(motor);
         assertEquals(0, motor.getController().getDerivativeVolts(), 1e-9);
     }
@@ -150,7 +150,7 @@ public class VoltageMotorTest {
         motor.update();
         assertEquals(-30, motor.getPosition(), 0);
 
-        config.feedback.positionPerTick = 0.1;
+        settings.encoderUnits.positionPerTick = 0.1;
         motor.update();
         assertEquals(-30, motor.getPosition(), 0);
 
@@ -161,9 +161,9 @@ public class VoltageMotorTest {
 
     @Test
     public void firstUpdateIgnoresTimeSinceConstruction() throws InterruptedException {
-        config.withSlot0(new SlotConfig().withKI(1));
+        settings.withGains0(new Gains().withKI(1));
         VoltageMotor motor = makeMotor();
-        motor.set(new PositionVoltage(10));
+        motor.set(new Hold(10));
         updateLater(motor);
         assertEquals(0, motor.getController().getIntegralVolts(), 0);
         updateLater(motor);
@@ -172,9 +172,9 @@ public class VoltageMotorTest {
 
     @Test
     public void velocityWithNoRampRateGoesStraightToTarget() throws InterruptedException {
-        config.withSlot0(new SlotConfig().withKV(0.001).withKA(1).withKD(1));
+        settings.withGains0(new Gains().withKV(0.001).withKA(1).withKD(1));
         VoltageMotor motor = makeMotor();
-        motor.set(new MotionMagicVelocityVoltage(3000));
+        motor.set(new Ramp(3000));
         motor.update();
         assertEquals(3000, motor.getSetpointVelocity(), 0);
         updateLater(motor);
@@ -184,13 +184,13 @@ public class VoltageMotorTest {
 
     @Test
     public void holdingAPositionNeedsErrorSignForKS() {
-        config.withSlot0(new SlotConfig().withKS(0.5));
+        settings.withGains0(new Gains().withKS(0.5));
         VoltageMotor motor = makeMotor();
-        motor.set(new PositionVoltage(10));
+        motor.set(new Hold(10));
         motor.update();
         assertEquals(0, motor.getVolts(), 0);
 
-        config.slot0.staticSign = StaticSign.ERROR;
+        settings.gains0.frictionMode = FrictionMode.ERROR;
         motor.update();
         assertEquals(0.5, motor.getVolts(), 0);
     }
