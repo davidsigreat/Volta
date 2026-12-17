@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1 (2026-12-16)
+
+Bug fixes. No API changes, but read the last two if you graph setpoints or use kI.
+
+- `Glide` no longer jumps when a new target is too close to stop for, or `maxVelocity` is lowered mid-move. It slows down, overshoots a little and comes back.
+- At a travel limit, the motors still get kG, so a lift at the top holds instead of sagging. `Hold` and `Glide` targets past a limit go to the limit.
+- `resetPosition()` no longer restarts a running `Glide`, so homing on a switch every loop doesn't hold it back.
+- A NaN or infinite target, `movingAt()` or rate is ignored, and the last good value is kept. Before, it could stick in `Ramp` and `Hold`.
+- `Glide` with `velocityPerTickPerSecond` set: the profile starts from the measured speed in the right units, and kV and kA get velocity units.
+- `gradlew` is executable, for building on Mac and Linux.
+- kI stops building up while the output is held back by the voltage range, a travel limit or the battery. Less overshoot after a long push.
+- `getSetpointVelocity()` is `movingAt()` for `Hold`, and both setpoints are NaN for commands that don't have them (they used to return the target, even a speed as a position).
+
 ## 0.4.0 (2026-12-16)
 
 Volta has its own names now. Nothing about how the control works has changed, but code written for 0.3.0 needs these updates:

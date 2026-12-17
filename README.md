@@ -9,7 +9,7 @@ lift.set(new Glide(28));   // move to 28 inches along a smooth profile
 lift.update();             // once per loop
 ```
 
-> **Status: 0.4.0, early.** Velocity control has run on FTC 22536's shooter flywheel. The position controls are covered by unit tests and simulations but have had little time on a robot, so try them carefully. Expect small API changes before 1.0.
+> **Status: 0.4.1, early.** Velocity control has run on FTC 22536's shooter flywheel. The position controls are covered by unit tests and simulations but have had little time on a robot, so try them carefully. Expect small API changes before 1.0.
 >
 > **Coming from 0.3.0 or earlier?** Most names changed. See the [changelog](CHANGELOG.md).
 
@@ -34,7 +34,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.davidsigreat:Volta:v0.4.0'
+    implementation 'com.github.davidsigreat:Volta:v0.4.1'
 }
 ```
 

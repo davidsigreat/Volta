@@ -80,4 +80,53 @@ public class TrapezoidProfileTest {
         TrapezoidProfile.step(DT, setpoint, goal, 0, 0, setpoint);
         assertEquals(12, setpoint.position, 0);
     }
+
+    @Test
+    public void goalTooCloseToStopForBrakesAndComesBack() {
+        // At 40/s, stopping takes 10, but the goal is only 2 ahead.
+        TrapezoidProfile.State setpoint = new TrapezoidProfile.State(10, 40);
+        TrapezoidProfile.State goal = new TrapezoidProfile.State(12, 0);
+        double lastPosition = 10;
+        double lastVelocity = 40;
+        double furthest = 10;
+        for (int i = 0; i < 300; i++) {
+            TrapezoidProfile.step(DT, setpoint, goal, 40, 80, setpoint);
+            assertTrue("speed jumped at step " + i, Math.abs(setpoint.velocity - lastVelocity) <= 80 * DT + 1e-9);
+            if (lastVelocity > 0) {
+                assertTrue("went backwards while moving forward", setpoint.position >= lastPosition);
+            }
+            furthest = Math.max(furthest, setpoint.position);
+            lastPosition = setpoint.position;
+            lastVelocity = setpoint.velocity;
+        }
+        assertEquals(20, furthest, 0.01);
+        assertEquals(12, setpoint.position, 0);
+        assertEquals(0, setpoint.velocity, 0);
+    }
+
+    @Test
+    public void tooFastSlowsDownAtTheAcceleration() {
+        // maxVelocity was lowered mid-move.
+        TrapezoidProfile.State setpoint = new TrapezoidProfile.State(0, 40);
+        TrapezoidProfile.State goal = new TrapezoidProfile.State(100, 0);
+        TrapezoidProfile.step(DT, setpoint, goal, 20, 80, setpoint);
+        assertEquals(40 - 80 * DT, setpoint.velocity, 1e-9);
+        assertEquals(-80, setpoint.acceleration, 0);
+        assertEquals(40 * DT - 40 * DT * DT, setpoint.position, 1e-9);
+    }
+
+    @Test
+    public void movingAwayFromTheGoalTurnsAround() {
+        TrapezoidProfile.State setpoint = new TrapezoidProfile.State(0, -20);
+        TrapezoidProfile.State goal = new TrapezoidProfile.State(10, 0);
+        TrapezoidProfile.step(DT, setpoint, goal, 40, 80, setpoint);
+        assertEquals(-20 + 80 * DT, setpoint.velocity, 1e-9);
+        double lowest = 0;
+        for (int i = 0; i < 300; i++) {
+            TrapezoidProfile.step(DT, setpoint, goal, 40, 80, setpoint);
+            lowest = Math.min(lowest, setpoint.position);
+        }
+        assertEquals(-2.5, lowest, 0.01);
+        assertEquals(10, setpoint.position, 0);
+    }
 }

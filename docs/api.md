@@ -36,15 +36,15 @@ The constructor puts every motor in `RUN_WITHOUT_ENCODER`, because the loop runs
 | `boolean update()` | Reads the encoder, runs the control, writes the motors. Once per loop. Returns false when it skipped for `updatePeriodSeconds`. |
 | `void use(MotorSettings settings)` | Switches to other settings, starting fresh |
 | `MotorSettings getSettings()` | The settings in use. Edit their fields to change things live. |
-| `void resetPosition(double position)` | Makes the current spot read as `position` |
+| `void resetPosition(double position)` | Makes the current spot read as `position`. A running `Glide` carries on. |
 | `boolean isAtTarget(double tolerance)` | Within tolerance of the target. Glide also needs the profile finished. Always false for `Volts`, `Power`, `Stop`, `Coast` and `Brake`. |
 | `CommandType getCommandType()` | The kind of command running |
 | `int getGainSet()` | The set of gains in use |
 | `double getTarget()` | The last command's target |
 | `double getPosition()` | Measured position |
 | `double getVelocity()` | Measured velocity |
-| `double getSetpointPosition()` | Profile position (Glide), otherwise the target |
-| `double getSetpointVelocity()` | Profile or ramp velocity, otherwise the target |
+| `double getSetpointPosition()` | Profile position for `Glide`, the target for `Hold`, NaN for the rest |
+| `double getSetpointVelocity()` | In velocity units: the profile for `Glide`, the ramp for `Ramp`, the target for `Spin`, `movingAt()` for `Hold`, NaN for the rest |
 | `double getVolts()` | Volts asked for, after limits |
 | `double getPower()` | Power last written |
 | `PIDSVAController getController()` | The controller, for per-term telemetry |
@@ -130,7 +130,7 @@ Static methods only.
 
 | Method | Description |
 |---|---|
-| `static void step(double t, State current, State goal, double maxVelocity, double maxAcceleration, State out)` | Where the motion is `t` seconds after `current`. `out` can be `current`. With a limit of 0 or less, jumps to the goal. |
+| `static void step(double t, State current, State goal, double maxVelocity, double maxAcceleration, State out)` | Where the motion is `t` seconds after `current`. `out` can be `current`. With a limit of 0 or less, jumps to the goal. If it can't stop on the goal, it slows down, overshoots and comes back. |
 | `static boolean isFinished(State setpoint, State goal)` | Reached the goal and stopped |
 
 `TrapezoidProfile.State` has public `position`, `velocity` and `acceleration` fields, the constructors `State()` and `State(position, velocity)`, and `set(position, velocity, acceleration)`.

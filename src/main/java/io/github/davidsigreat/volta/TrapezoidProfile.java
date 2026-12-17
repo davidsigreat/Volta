@@ -40,6 +40,9 @@ package io.github.davidsigreat.volta;
  * Starting from the last setpoint, not the measured position, keeps the motion smooth. Because it's
  * worked out fresh each step, the goal can change mid-move and it carries on from where it is.
  * <p>
+ * If it can't stop in time (the goal moved too close, or maxVelocity was lowered), it slows at
+ * maxAcceleration, overshoots, and comes back, so it never jumps.
+ * <p>
  * Adapted from WPILib's TrapezoidProfile (license above). No jerk limit (S-curve): at FTC loop
  * rates the difference is small, and the trapezoid is simpler to reason about. Plain Java, so it can
  * be tested without a robot. Writes into an existing State, so it makes no garbage each loop.
@@ -84,10 +87,43 @@ public class TrapezoidProfile {
             return;
         }
 
+        // First slow down, while it's going faster than allowed or can't stop on the goal. The
+        // trapezoid below can't handle either.
+        double position = current.position;
+        double velocity = current.velocity;
+        double timeLeft = t;
+        for (int i = 0; i < 3; i++) {
+            double direction = goal.position >= position ? 1 : -1;
+            double towardGoal = velocity * direction;
+            double distance = (goal.position - position) * direction;
+            double goalSpeed = goal.velocity * direction;
+            boolean overshoots = towardGoal > goalSpeed
+                    && (towardGoal * towardGoal - goalSpeed * goalSpeed) * 0.5 / maxAcceleration > distance + 1e-9;
+            boolean tooFast = Math.abs(velocity) > maxVelocity;
+            if (!overshoots && !tooFast) {
+                break;
+            }
+            double slowTo = overshoots ? 0 : maxVelocity;
+            double braking = -Math.signum(velocity) * maxAcceleration;
+            double brakingTime = Math.min((Math.abs(velocity) - slowTo) / maxAcceleration, timeLeft);
+            position += (velocity + 0.5 * braking * brakingTime) * brakingTime;
+            velocity += braking * brakingTime;
+            timeLeft -= brakingTime;
+            if (timeLeft <= 0) {
+                out.set(position, velocity, braking);
+                return;
+            }
+        }
+        plan(timeLeft, position, velocity, goal, maxVelocity, maxAcceleration, out);
+    }
+
+    // The trapezoid, from a start that can stop on the goal without going over maxVelocity.
+    private static void plan(double t, double currentPosition, double currentVelocity, State goal,
+                             double maxVelocity, double maxAcceleration, State out) {
         // Worked out as if moving in the + direction, then flipped back at the end.
-        double direction = current.position > goal.position ? -1 : 1;
-        double startPosition = current.position * direction;
-        double startVelocity = Math.min(current.velocity * direction, maxVelocity);
+        double direction = currentPosition > goal.position ? -1 : 1;
+        double startPosition = currentPosition * direction;
+        double startVelocity = Math.min(currentVelocity * direction, maxVelocity);
         double goalPosition = goal.position * direction;
         double goalVelocity = Math.min(goal.velocity * direction, maxVelocity);
 

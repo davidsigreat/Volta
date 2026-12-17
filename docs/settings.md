@@ -88,7 +88,7 @@ Pick a `maxVelocity` the motors can reach on a low battery, about `(10 - kS - kG
 | `min` | -∞ | At or below this, the motors won't push further down |
 | `max` | +∞ | At or above this, the motors won't push further up |
 
-`withRange(min, max)` sets both. The mechanism can always drive back into range.
+`withRange(min, max)` sets both. The mechanism can always drive back into range. At a limit, the motors still get kG, so a lift at the top holds there instead of sagging. A `Hold` or `Glide` target past a limit goes to the limit instead.
 
 ## OutputLimits
 

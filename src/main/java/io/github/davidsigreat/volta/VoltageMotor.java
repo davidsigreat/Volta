@@ -120,9 +120,15 @@ public class VoltageMotor {
             gainSet = newGainSet;
             restart = true;
         }
-        target = command.getTarget();
-        feedforwardVelocity = command.getFeedforwardVelocity();
-        commandAcceleration = command.getAcceleration();
+        // A NaN or infinity (a failed calculation, say) would stick in the ramps and profiles, so
+        // the last good value stays instead.
+        target = finiteOr(command.getTarget(), target);
+        feedforwardVelocity = finiteOr(command.getFeedforwardVelocity(), feedforwardVelocity);
+        commandAcceleration = finiteOr(command.getAcceleration(), commandAcceleration);
+    }
+
+    private static double finiteOr(double value, double fallback) {
+        return Double.isNaN(value) || Double.isInfinite(value) ? fallback : value;
     }
 
     // ---- Loop ----
@@ -159,7 +165,7 @@ public class VoltageMotor {
             restart = false;
             controller.reset();
             velocityRamp.reset(velocity);
-            profileSetpoint.set(position, velocity, 0);
+            profileSetpoint.set(position, toPositionRate(velocity, s), 0);
         }
 
         OutputLimits output = s.outputLimits;
@@ -172,11 +178,11 @@ public class VoltageMotor {
                 return;
             }
             case VOLTS:
-                outputVolts(target, s);
+                outputVolts(target, s, false);
                 return;
             case SPIN:
                 outputVolts(controller.calculate(target, velocity, commandAcceleration,
-                        target, commandAcceleration, position, dt), s);
+                        target, commandAcceleration, position, dt), s, true);
                 return;
             case RAMP: {
                 double rate = commandAcceleration > 0 ? commandAcceleration : s.glideLimits.maxAcceleration;
@@ -190,19 +196,21 @@ public class VoltageMotor {
                 double setpoint = velocityRamp.getValue();
                 double setpointRate = velocityRamp.getRate();
                 outputVolts(controller.calculate(setpoint, velocity, setpointRate,
-                        setpoint, setpointRate, position, dt), s);
+                        setpoint, setpointRate, position, dt), s, true);
                 return;
             }
             case HOLD:
-                outputVolts(controller.calculate(target, position, toPositionRate(feedforwardVelocity, s),
-                        feedforwardVelocity, 0, position, dt), s);
+                outputVolts(controller.calculate(positionTarget(s), position, toPositionRate(feedforwardVelocity, s),
+                        feedforwardVelocity, 0, position, dt), s, true);
                 return;
             case GLIDE:
-                profileGoal.set(target, 0, 0);
+                // The profile is in position units; kV and kA want velocity units.
+                profileGoal.set(positionTarget(s), 0, 0);
                 TrapezoidProfile.step(dt, profileSetpoint, profileGoal,
                         s.glideLimits.maxVelocity, s.glideLimits.maxAcceleration, profileSetpoint);
                 outputVolts(controller.calculate(profileSetpoint.position, position, profileSetpoint.velocity,
-                        profileSetpoint.velocity, profileSetpoint.acceleration, position, dt), s);
+                        toVelocity(profileSetpoint.velocity, s), toVelocity(profileSetpoint.acceleration, s),
+                        position, dt), s, true);
                 return;
             case COAST:
                 stop(DcMotor.ZeroPowerBehavior.FLOAT, output);
@@ -236,18 +244,40 @@ public class VoltageMotor {
         return velocity * s.encoderUnits.positionPerTick / velocityPerTick;
     }
 
+    // Position units per second to velocity units: the other way from toPositionRate().
+    private static double toVelocity(double positionRate, MotorSettings s) {
+        double velocityPerTick = s.encoderUnits.velocityPerTickPerSecond;
+        if (Double.isNaN(velocityPerTick) || s.encoderUnits.positionPerTick == 0) {
+            return positionRate;
+        }
+        return positionRate * velocityPerTick / s.encoderUnits.positionPerTick;
+    }
+
+    // A position target past a travel limit could never be reached, so it's the limit instead.
+    private double positionTarget(MotorSettings s) {
+        return Math.max(s.travelLimits.min, Math.min(s.travelLimits.max, target));
+    }
+
     private void stop(DcMotor.ZeroPowerBehavior behavior, OutputLimits output) {
         setZeroPower(behavior);
         volts = 0;
         writePower(0, output);
     }
 
-    private void outputVolts(double requested, MotorSettings s) {
+    private void outputVolts(double requested, MotorSettings s, boolean closedLoop) {
         OutputLimits output = s.outputLimits;
         setZeroPower(zeroPower(output.stopMode));
         double limited = Math.max(output.minVolts, Math.min(output.maxVolts, requested));
-        volts = travelLimit(limited, s.travelLimits);
+        volts = travelLimit(limited, s.travelLimits, controller.gravity(position));
         writePower(battery.toPower(volts), output);
+        if (closedLoop) {
+            // What the motors really get, which the battery can also cut short.
+            double available = battery.get();
+            double delivered = Math.max(-available, Math.min(available, volts));
+            if (delivered != requested) {
+                controller.holdIntegral(Math.signum(requested - delivered));
+            }
+        }
     }
 
     // The same voltage range and travel limits, for Power.
@@ -256,12 +286,18 @@ public class VoltageMotor {
         double inverseVolts = battery.getInverse();
         double limited = Math.max(output.minVolts * inverseVolts,
                 Math.min(output.maxVolts * inverseVolts, requested));
-        return Math.max(-1, Math.min(1, travelLimit(limited, s.travelLimits)));
+        return Math.max(-1, Math.min(1,
+                travelLimit(limited, s.travelLimits, controller.gravity(position) * inverseVolts)));
     }
 
-    private double travelLimit(double output, TravelLimits limits) {
-        if ((output > 0 && position >= limits.max) || (output < 0 && position <= limits.min)) {
-            return 0;
+    // At a limit, nothing pushes further, except what holds it up against gravity: cutting that would
+    // let a lift at the top sag and bounce.
+    private double travelLimit(double output, TravelLimits limits, double gravity) {
+        if (position >= limits.max) {
+            return Math.min(output, Math.max(gravity, 0));
+        }
+        if (position <= limits.min) {
+            return Math.max(output, Math.min(gravity, 0));
         }
         return output;
     }
@@ -302,13 +338,15 @@ public class VoltageMotor {
      */
     public void resetPosition(double newPosition) {
         int ticks = motors[0].getCurrentPosition();
+        double change = newPosition - toPosition(ticks, settings);
         if (type == CommandType.HOLD || type == CommandType.GLIDE) {
-            controller.shiftMeasured(newPosition - toPosition(ticks, settings));
+            controller.shiftMeasured(change);
         }
         zeroTicks = ticks;
         zeroPosition = newPosition;
         position = newPosition;
-        profileSetpoint.set(newPosition, 0, 0);
+        // Moved along with everything else, so a Glide carries on instead of starting over.
+        profileSetpoint.position += change;
     }
 
     /**
@@ -322,9 +360,10 @@ public class VoltageMotor {
             case RAMP:
                 return Math.abs(target - velocity) <= tolerance;
             case HOLD:
-                return Math.abs(target - position) <= tolerance;
+                return Math.abs(positionTarget(settings) - position) <= tolerance;
             case GLIDE:
-                return profileSetpoint.position == target && Math.abs(target - position) <= tolerance;
+                double goal = positionTarget(settings);
+                return profileSetpoint.position == goal && Math.abs(goal - position) <= tolerance;
             default:
                 return false;
         }
@@ -355,17 +394,39 @@ public class VoltageMotor {
         return velocity;
     }
 
-    /** Where the profile says the mechanism should be right now. The target for other commands. */
+    /**
+     * Where the mechanism should be right now: the profile's position for Glide, the target for
+     * Hold (inside the travel limits). NaN for commands with no position.
+     */
     public double getSetpointPosition() {
-        return type == CommandType.GLIDE ? profileSetpoint.position : target;
+        switch (type) {
+            case GLIDE:
+                return profileSetpoint.position;
+            case HOLD:
+                return positionTarget(settings);
+            default:
+                return Double.NaN;
+        }
     }
 
-    /** The velocity the profile or ramp says the mechanism should have right now. */
+    /**
+     * How fast the mechanism should be going right now, in velocity units: the profile's speed for
+     * Glide, the ramp's for Ramp, the target for Spin, and movingAt() for Hold. NaN for Volts,
+     * Power, Stop, Coast and Brake.
+     */
     public double getSetpointVelocity() {
-        if (type == CommandType.GLIDE) {
-            return profileSetpoint.velocity;
+        switch (type) {
+            case GLIDE:
+                return toVelocity(profileSetpoint.velocity, settings);
+            case RAMP:
+                return velocityRamp.getValue();
+            case SPIN:
+                return target;
+            case HOLD:
+                return feedforwardVelocity;
+            default:
+                return Double.NaN;
         }
-        return type == CommandType.RAMP ? velocityRamp.getValue() : target;
     }
 
     /** The volts asked for after limits, before dividing by the battery. For Power, the power times the battery. */

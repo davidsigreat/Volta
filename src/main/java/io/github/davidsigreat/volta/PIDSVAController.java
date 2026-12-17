@@ -38,6 +38,7 @@ public class PIDSVAController {
     private double lastTarget = 0;
     private double lastMeasured = 0;
     private double errorRate = 0;
+    private double lastIntegralStep = 0;
     private boolean hasLast = false;
 
     // Each term of the last calculate(), in volts, for telemetry and tuning.
@@ -142,9 +143,12 @@ public class PIDSVAController {
 
         proportionalVolts = g.kP * error;
 
+        lastIntegralStep = 0;
         if (dt > 0) {
             if (Math.abs(error) < settings.integralZone) {
+                double before = integral;
                 integral += error * dt;
+                lastIntegralStep = integral - before;
             }
             if (hasLast) {
                 double measuredRate = (measured - lastMeasured) * (1 / dt);
@@ -154,7 +158,9 @@ public class PIDSVAController {
         // Keep the integral where kI can't add more than maxIntegralVolts, so it can't wind up.
         if (g.kI != 0) {
             double maxIntegral = Math.abs(settings.maxIntegralVolts / g.kI);
+            double unclamped = integral;
             integral = Math.max(-maxIntegral, Math.min(maxIntegral, integral));
+            lastIntegralStep -= unclamped - integral;
         }
         integralVolts = g.kI * integral;
         derivativeVolts = g.kD * errorRate;
@@ -189,6 +195,16 @@ public class PIDSVAController {
         lastError = 0;
         errorRate = 0;
         hasLast = false;
+    }
+
+    // The output was cut short in this direction (+1 or -1), so the last calculation's integral
+    // shouldn't build further that way: it would only wind up and overshoot later.
+    void holdIntegral(double direction) {
+        if (lastIntegralStep * direction > 0) {
+            integral -= lastIntegralStep;
+            lastIntegralStep = 0;
+            integralVolts = gains.kI * integral;
+        }
     }
 
     // The sensor's zero moved by this much, which isn't motion, so kD shouldn't see it.
